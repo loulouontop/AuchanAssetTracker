@@ -508,19 +508,23 @@ class PluginAuchanassettrackerHandoverpdf
         $L = $is_ro ? self::labelsRo() : self::labelsEn();
 
         $pdf = new tFPDF('P', 'mm', 'A4');
-        // Keep footer on the same page (avoid orphan "Automatically generated…" page).
+        // Keep everything on one page (avoid orphan footer page).
         $pdf->SetAutoPageBreak(false);
-        $pdf->SetMargins(18, 12, 18);
+        $pdf->SetMargins(20, 14, 20);
         $pdf->AddPage();
-        $pdf->AddFont('DejaVu', '', 'DejaVuSans.ttf', true);
-        $pdf->AddFont('DejaVu', 'B', 'DejaVuSans-Bold.ttf', true);
+
+        // Times New Roman (Liberation Serif — metric-compatible, Unicode).
+        $pdf->AddFont('TimesNewRoman', '', 'TimesNewRoman.ttf', true);
+        $pdf->AddFont('TimesNewRoman', 'B', 'TimesNewRoman-Bold.ttf', true);
+        $font = 'TimesNewRoman';
 
         $page_w = $pdf->GetPageWidth();
+        $page_h = $pdf->GetPageHeight();
 
-        // Service-card style header: full-bleed Auchan | RETAIL bar (correct aspect).
+        // Service-card style header: full-bleed Auchan | RETAIL bar.
         $header_img_jpg = dirname(__DIR__) . '/public/img/auchan-retail-header.jpg';
         $header_img_png = dirname(__DIR__) . '/public/img/auchan-retail-header.png';
-        $header_h = 28; // matches ServiceCard (~79pt)
+        $header_h = 28;
         if (is_readable($header_img_jpg)) {
             $pdf->Image($header_img_jpg, 0, 0, $page_w, $header_h);
         } elseif (is_readable($header_img_png)) {
@@ -529,112 +533,92 @@ class PluginAuchanassettrackerHandoverpdf
             $pdf->SetFillColor(227, 6, 19);
             $pdf->Rect(0, 0, $page_w, $header_h, 'F');
             $pdf->SetTextColor(255, 255, 255);
-            $pdf->SetFont('DejaVu', 'B', 14);
+            $pdf->SetFont($font, 'B', 14);
             $brand = 'Auchan | RETAIL';
             $bw = $pdf->GetStringWidth($brand);
-            $pdf->SetXY($page_w - 18 - $bw, ($header_h / 2) - 3);
+            $pdf->SetXY($page_w - 20 - $bw, ($header_h / 2) - 3);
             $pdf->Cell($bw, 6, $brand, 0, 0, 'L');
         }
 
-        // Timestamp under header (ServiceCard style), right-aligned.
-        $stamp = (string) ($payload['validation_datetime'] ?? '');
-        if ($stamp === '') {
-            $stamp = date('d-m-Y H:i');
-        } else {
-            $ts = strtotime($stamp);
-            $stamp = $ts !== false ? date('d-m-Y H:i', $ts) : $stamp;
-        }
-        $pdf->SetY($header_h + 3);
-        $pdf->SetFont('DejaVu', '', 9);
-        $pdf->SetTextColor(120, 125, 135);
-        $pdf->Cell(0, 5, $stamp, 0, 1, 'R');
+        // Push body toward vertical center so the page feels fuller.
+        $pdf->SetY($header_h + 28);
 
-        $pdf->Ln(4);
-        $pdf->SetTextColor(30, 30, 30);
-        $pdf->SetFont('DejaVu', 'B', 18);
+        $pdf->SetTextColor(20, 42, 90);
+        $pdf->SetFont($font, 'B', 18);
         foreach ($L['title_lines'] as $line) {
-            $pdf->Cell(0, 9, $line, 0, 1, 'C');
+            $pdf->Cell(0, 10, $line, 0, 1, 'C');
         }
 
-        $pdf->Ln(3);
+        $pdf->Ln(6);
         $pdf->SetDrawColor(180, 185, 190);
         $pdf->SetLineWidth(0.25);
         $y = $pdf->GetY();
-        $pdf->Line(18, $y, $page_w - 18, $y);
-        $pdf->Ln(7);
+        $pdf->Line(20, $y, $page_w - 20, $y);
+        $pdf->Ln(10);
 
         // Document No.: blank when missing (never "_" / "—").
         $doc_no = trim((string) ($payload['document_number'] ?? ''));
         $pdf->SetTextColor(30, 30, 30);
-        $pdf->SetFont('DejaVu', '', 11);
-        $pdf->Write(6, $L['doc_no'] . ' ');
+        $pdf->SetFont($font, '', 12);
+        $pdf->Write(7, $L['doc_no'] . ' ');
         if ($doc_no !== '' && $doc_no !== '_' && $doc_no !== '—') {
-            $pdf->SetFont('DejaVu', 'B', 11);
+            $pdf->SetFont($font, 'B', 12);
             $pdf->SetTextColor(20, 42, 90);
-            $pdf->Write(6, $doc_no);
+            $pdf->Write(7, $doc_no);
         }
-        $pdf->Ln(10);
+        $pdf->Ln(12);
 
         $pdf->SetTextColor(30, 30, 30);
-        $pdf->SetFont('DejaVu', '', 11);
-        self::writeIntro($pdf, $payload, $L, $is_ro);
-        $pdf->Ln(8);
+        $pdf->SetFont($font, '', 12);
+        self::writeIntro($pdf, $payload, $L, $font);
+        $pdf->Ln(12);
 
         $pdf->SetTextColor(20, 42, 90);
-        $pdf->SetFont('DejaVu', 'B', 12);
-        $pdf->Cell(0, 7, $L['equipment_heading'], 0, 1, 'L');
-        $pdf->Ln(2);
+        $pdf->SetFont($font, 'B', 13);
+        $pdf->Cell(0, 8, $L['equipment_heading'], 0, 1, 'L');
+        $pdf->Ln(4);
 
         $pdf->SetTextColor(30, 30, 30);
-        $pdf->SetFont('DejaVu', '', 11);
+        $pdf->SetFont($font, '', 12);
         $serial = self::blankIfPlaceholder((string) ($payload['serial_number'] ?? ''));
-        self::writeBulletLinked(
-            $pdf,
-            $L['equipment'],
-            (string) $payload['equipment_name'],
-            (string) ($payload['links']['equipment_name'] ?? '')
-        );
+        self::writeBullet($pdf, $L['equipment'], (string) $payload['equipment_name'], $font);
         self::writeBullet(
             $pdf,
             $L['manufacturer_model'],
-            self::blankIfPlaceholder((string) ($payload['manufacturer_model'] ?? ''))
+            self::blankIfPlaceholder((string) ($payload['manufacturer_model'] ?? '')),
+            $font
         );
-        self::writeBulletLinked(
-            $pdf,
-            $L['serial'],
-            $serial,
-            $serial !== '' ? (string) ($payload['links']['serial_number'] ?? '') : ''
-        );
-
-        $pdf->Ln(8);
-        self::writeSentenceWithLinks($pdf, $payload, $L['assignment'], [
-            'assigned_by'     => (string) $payload['assigned_by'],
-            'assignment_date' => (string) $payload['assignment_date'],
-        ], [
-            'assigned_by' => (string) ($payload['links']['assigned_by'] ?? ''),
-        ]);
-        $pdf->Ln(5);
-        self::writeSentenceWithLinks($pdf, $payload, $L['validation'], [
-            'received_by'         => (string) ($payload['validated_by'] ?? $payload['received_by']),
-            'validation_datetime' => (string) $payload['validation_datetime'],
-        ], [
-            'received_by' => (string) ($payload['links']['validated_by']
-                ?: ($payload['links']['received_by'] ?? '')),
-        ]);
+        self::writeBullet($pdf, $L['serial'], $serial, $font);
 
         $pdf->Ln(12);
-        $pdf->SetTextColor(120, 125, 135);
-        $pdf->SetFont('DejaVu', '', 9);
-        $pdf->MultiCell(0, 4.5, $L['disclaimer'], 0, 'L');
-
-        // Footer on the SAME page (do not force SetY(-n) — that created a blank page 2).
+        self::writeSentencePlain($pdf, $L['assignment'], [
+            'assigned_by'     => (string) $payload['assigned_by'],
+            'assignment_date' => (string) $payload['assignment_date'],
+        ], $font);
         $pdf->Ln(8);
+        self::writeSentencePlain($pdf, $L['validation'], [
+            'received_by'         => (string) ($payload['validated_by'] ?? $payload['received_by']),
+            'validation_datetime' => (string) $payload['validation_datetime'],
+        ], $font);
+
+        $pdf->Ln(16);
+        $pdf->SetTextColor(120, 125, 135);
+        $pdf->SetFont($font, '', 10);
+        $pdf->MultiCell(0, 5, $L['disclaimer'], 0, 'L');
+
+        // Footer near bottom of the same page (AutoPageBreak off → no page 2).
+        $footer_y = $page_h - 22;
+        if ($pdf->GetY() < $footer_y - 6) {
+            $pdf->SetY($footer_y);
+        } else {
+            $pdf->Ln(10);
+        }
         $pdf->SetDrawColor(180, 185, 190);
-        $pdf->Line(18, $pdf->GetY(), $page_w - 18, $pdf->GetY());
+        $pdf->Line(20, $pdf->GetY(), $page_w - 20, $pdf->GetY());
         $pdf->Ln(4);
-        $pdf->SetFont('DejaVu', '', 8);
+        $pdf->SetFont($font, '', 9);
         $pdf->SetTextColor(140, 145, 155);
-        $pdf->Cell(0, 4, $L['footer'], 0, 1, 'C');
+        $pdf->Cell(0, 5, $L['footer'], 0, 1, 'C');
 
         return $pdf->Output('S');
     }
@@ -710,101 +694,87 @@ class PluginAuchanassettrackerHandoverpdf
      * @param array<string, mixed> $payload
      * @param array<string, mixed> $L
      */
-    private static function writeIntro(tFPDF $pdf, array $payload, array $L, bool $_is_ro = false): void
+    private static function writeIntro(tFPDF $pdf, array $payload, array $L, string $font = 'TimesNewRoman'): void
     {
         $parts = $L['intro_parts'];
-        $links = $payload['links'] ?? [];
+        $lh = 7;
 
-        $pdf->Write(6, $parts[0]);
-        self::writeLinked($pdf, (string) $payload['assigned_by'], (string) ($links['assigned_by'] ?? ''));
-        $pdf->Write(6, $parts[1]);
-        $pdf->Write(6, (string) $payload['assigner_department']);
-        $pdf->Write(6, $parts[2]);
-        self::writeLinked($pdf, (string) $payload['received_by'], (string) ($links['received_by'] ?? ''));
-        $pdf->Write(6, $parts[3]);
-        $pdf->Write(6, (string) $payload['receiver_department']);
-        $pdf->Write(6, $parts[4]);
-        self::writeLinked($pdf, (string) $payload['location'], (string) ($links['location'] ?? ''));
-        $pdf->Write(6, $parts[5]);
+        $pdf->SetFont($font, '', 12);
+        $pdf->Write($lh, $parts[0]);
+        self::writeEmphasis($pdf, (string) $payload['assigned_by'], $font, $lh);
+        $pdf->Write($lh, $parts[1]);
+        $pdf->Write($lh, self::blankIfPlaceholder((string) $payload['assigner_department']));
+        $pdf->Write($lh, $parts[2]);
+        self::writeEmphasis($pdf, (string) $payload['received_by'], $font, $lh);
+        $pdf->Write($lh, $parts[3]);
+        $pdf->Write($lh, self::blankIfPlaceholder((string) $payload['receiver_department']));
+        $pdf->Write($lh, $parts[4]);
+        self::writeEmphasis($pdf, (string) $payload['location'], $font, $lh);
+        $pdf->Write($lh, $parts[5]);
     }
 
-    private static function writeLinked(tFPDF $pdf, string $text, string $url): void
-    {
+    /** Bold emphasis only — no clickable links in the PDF. */
+    private static function writeEmphasis(
+        tFPDF $pdf,
+        string $text,
+        string $font = 'TimesNewRoman',
+        float $lh = 7
+    ): void {
         $text = self::blankIfPlaceholder($text);
         if ($text === '') {
             return;
         }
-        if ($url !== '') {
-            $pdf->SetTextColor(0, 90, 170);
-            $pdf->SetFont('DejaVu', 'B', 11);
-            $pdf->Write(6, $text, $url);
-            $pdf->SetFont('DejaVu', '', 11);
+        $pdf->SetFont($font, 'B', 12);
+        $pdf->SetTextColor(20, 42, 90);
+        $pdf->Write($lh, $text);
+        $pdf->SetFont($font, '', 12);
+        $pdf->SetTextColor(30, 30, 30);
+    }
+
+    private static function writeBullet(
+        tFPDF $pdf,
+        string $label,
+        string $value,
+        string $font = 'TimesNewRoman'
+    ): void {
+        $value = self::blankIfPlaceholder($value);
+        $pdf->SetX(24);
+        $pdf->SetFont($font, '', 12);
+        $pdf->Write(8, '•   ' . $label . ': ');
+        if ($value !== '') {
+            $pdf->SetFont($font, 'B', 12);
+            $pdf->SetTextColor(20, 42, 90);
+            $pdf->Write(8, $value);
+            $pdf->SetFont($font, '', 12);
             $pdf->SetTextColor(30, 30, 30);
-        } else {
-            $pdf->SetFont('DejaVu', 'B', 11);
-            $pdf->Write(6, $text);
-            $pdf->SetFont('DejaVu', '', 11);
         }
-    }
-
-    private static function writeBullet(tFPDF $pdf, string $label, string $value): void
-    {
-        $value = self::blankIfPlaceholder($value);
-        $pdf->SetX(22);
-        $pdf->Write(6, '•   ' . $label . ': ');
-        if ($value !== '') {
-            $pdf->SetFont('DejaVu', 'B', 11);
-            $pdf->Write(6, $value);
-            $pdf->SetFont('DejaVu', '', 11);
-        }
-        $pdf->Ln(7);
-    }
-
-    private static function writeBulletLinked(tFPDF $pdf, string $label, string $value, string $url): void
-    {
-        $value = self::blankIfPlaceholder($value);
-        $pdf->SetX(22);
-        $pdf->Write(6, '•   ' . $label . ': ');
-        if ($value !== '') {
-            self::writeLinked($pdf, $value, $url);
-        }
-        $pdf->Ln(7);
+        $pdf->Ln(9);
     }
 
     /**
-     * @param array<string, mixed> $payload
      * @param array<string, string> $values
-     * @param array<string, string> $links
      */
-    private static function writeSentenceWithLinks(
+    private static function writeSentencePlain(
         tFPDF $pdf,
-        array $payload,
         string $template,
         array $values,
-        array $links
+        string $font = 'TimesNewRoman'
     ): void {
         $pieces = preg_split('/(\{[a-z_]+\})/', $template, -1, PREG_SPLIT_DELIM_CAPTURE);
         if ($pieces === false) {
-            $pdf->MultiCell(0, 6, $template, 0, 'L');
+            $pdf->MultiCell(0, 7, $template, 0, 'L');
             return;
         }
+        $pdf->SetFont($font, '', 12);
+        $pdf->SetTextColor(30, 30, 30);
         foreach ($pieces as $piece) {
             if ($piece === '') {
                 continue;
             }
             if (preg_match('/^\{([a-z_]+)\}$/', $piece, $m)) {
-                $key = $m[1];
-                $val = $values[$key] ?? ($payload[$key] ?? '');
-                $url = $links[$key] ?? '';
-                if ($url !== '') {
-                    self::writeLinked($pdf, (string) $val, $url);
-                } else {
-                    $pdf->SetFont('DejaVu', 'B', 11);
-                    $pdf->Write(6, (string) $val);
-                    $pdf->SetFont('DejaVu', '', 11);
-                }
+                self::writeEmphasis($pdf, (string) ($values[$m[1]] ?? ''), $font, 7);
             } else {
-                $pdf->Write(6, $piece);
+                $pdf->Write(7, $piece);
             }
         }
     }
