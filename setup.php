@@ -10,7 +10,7 @@
  */
 
 /** Plugin version shown in Setup → Plugins. */
-define('PLUGIN_AUCHANASSETTRACKER_VERSION', '0.5.3');
+define('PLUGIN_AUCHANASSETTRACKER_VERSION', '0.5.7');
 /**
  * Asset cache-buster for CSS/JS (independent of PLUGIN version).
  * Bump this when UX CSS/JS must invalidate browser caches.
@@ -71,6 +71,7 @@ function plugin_auchanassettracker_bootstrap(): void
         'bulk',
         'allocation',
         'confirm',
+        'handoverpdf',
         'notice',
         'transfer',
         'transferitem',
@@ -251,10 +252,11 @@ function plugin_init_auchanassettracker(): void
         'addtabon' => ['Location'],
     ]);
 
-    // Allow Documents tab / uploads on plugin equipment & containers.
+    // Allow Documents tab / uploads on plugin equipment, containers & allocations.
     foreach ([
         PluginAuchanassettrackerEquipment::class,
         PluginAuchanassettrackerContainer::class,
+        PluginAuchanassettrackerAllocation::class,
     ] as $doc_type) {
         if (!in_array($doc_type, $CFG_GLPI['document_types'] ?? [], true)) {
             $CFG_GLPI['document_types'][] = $doc_type;

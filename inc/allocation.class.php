@@ -41,6 +41,7 @@ class PluginAuchanassettrackerAllocation extends CommonDBTM
     {
         $ong = [];
         $this->addDefaultFormTab($ong);
+        $this->addStandardTab(Document_Item::class, $ong, $options);
         return $ong;
     }
 
@@ -296,10 +297,12 @@ JS);
             echo "<p class='text-muted mb-0'>" . __('None.', 'auchanassettracker') . "</p>";
         } else {
             echo "<div class='table-responsive'><table class='table table-sm table-striped mb-0'><thead><tr>";
+            echo "<th>" . __('Document No.', 'auchanassettracker') . "</th>";
             echo "<th>" . __('Equipment') . "</th><th>" . __('Type') . "</th><th>" . __('Serial number') . "</th>";
             echo "<th>" . __('Recipient user', 'auchanassettracker') . "</th>";
             echo "<th>" . __('Technician', 'auchanassettracker') . "</th>";
             echo "<th>" . __('Allocated on', 'auchanassettracker') . "</th>";
+            echo "<th>" . __('Validated on', 'auchanassettracker') . "</th>";
             echo "<th>" . __('Status') . "</th><th>" . __('Comment') . "</th><th></th></tr></thead><tbody>";
             foreach ($history as $row) {
                 $aid = (int) ($row['id'] ?? 0);
@@ -316,12 +319,18 @@ JS);
                 if ($st !== self::STATUS_REJECTED) {
                     $reject_comment = '';
                 }
-                echo "<tr><td>" . self::equipmentNameLink($eq_row)
+                $validated = '';
+                if ($st === self::STATUS_CONFIRMED) {
+                    $validated = (string) ($row['confirmation_date'] ?? '');
+                }
+                echo "<tr><td>" . PluginAuchanassettrackerHandoverpdf::documentNumberLink($row)
+                    . "</td><td>" . self::equipmentNameLink($eq_row)
                     . "</td><td>" . Html::entities_deep($type_label)
                     . "</td><td>" . Html::entities_deep((string) ($row['serial'] ?? ''))
                     . "</td><td>" . self::userNameLink((int) ($row['users_id_recipient'] ?? 0))
                     . "</td><td>" . self::userNameLink((int) ($row['users_id_allocator'] ?? 0))
                     . "</td><td>" . Html::entities_deep((string) ($row['allocation_date'] ?? ''))
+                    . "</td><td>" . Html::entities_deep($validated)
                     . "</td><td>" . Html::entities_deep(self::getStatusLabel($st))
                     . "</td><td>" . Html::entities_deep($reject_comment)
                     . "</td><td>";
@@ -329,6 +338,13 @@ JS);
                     echo "<a class='btn btn-sm btn-primary' href='"
                         . Html::entities_deep($confirm_href) . "'>"
                         . __('Open confirmation', 'auchanassettracker') . "</a>";
+                } elseif ($st === self::STATUS_CONFIRMED && (int) ($row['documents_id'] ?? 0) > 0) {
+                    $dl = PluginAuchanassettrackerHandoverpdf::documentDownloadUrl(
+                        (int) $row['documents_id']
+                    );
+                    echo "<a class='btn btn-sm btn-outline-secondary' href='"
+                        . Html::entities_deep($dl) . "' target='_blank' rel='noopener'>"
+                        . __('Download report', 'auchanassettracker') . "</a>";
                 }
                 echo "</td></tr>";
             }
@@ -517,12 +533,48 @@ JS);
             PluginAuchanassettrackerEquipment::syncGlpiAssetOwner($eq->fields, $recipient);
         }
 
+        // Formal handover / receipt report (PV) — number assigned at electronic validation.
+        $pv = ['ok' => false, 'document_number' => '', 'documents_id' => 0];
+        try {
+            if (class_exists('PluginAuchanassettrackerHandoverpdf')) {
+                $pv = PluginAuchanassettrackerHandoverpdf::generateForAllocation($allocation_id);
+            }
+        } catch (Throwable $e) {
+            if (class_exists('PluginAuchanassettrackerPluginlog')) {
+                PluginAuchanassettrackerPluginlog::exception($e, 'handover_pdf');
+            }
+        }
+
         PluginAuchanassettrackerAuditlog::record(
             'allocation_confirm',
             self::class,
             $allocation_id,
             'equipment=' . $eq_id
+                . (!empty($pv['document_number']) ? (' pv=' . $pv['document_number']) : '')
         );
+
+        if (!empty($pv['ok'])
+            && !empty($pv['document_number'])
+            && (int) ($pv['documents_id'] ?? 0) > 0
+        ) {
+            Session::addMessageAfterRedirect(
+                sprintf(
+                    __('Handover report %s generated.', 'auchanassettracker'),
+                    $pv['document_number']
+                ),
+                true,
+                INFO
+            );
+        } elseif (!empty($pv['document_number']) && empty($pv['ok'])) {
+            Session::addMessageAfterRedirect(
+                sprintf(
+                    __('Handover report %s could not be attached. Contact an administrator.', 'auchanassettracker'),
+                    $pv['document_number']
+                ),
+                false,
+                ERROR
+            );
+        }
 
         return true;
     }

@@ -419,6 +419,8 @@ function plugin_auchanassettracker_ensure_schema(): void
             'plugin_auchanassettracker_containers_id_previous'
                 => 'INT UNSIGNED NOT NULL DEFAULT 0',
             'reject_comment' => 'TEXT DEFAULT NULL',
+            'document_number' => 'VARCHAR(32) DEFAULT NULL',
+            'documents_id' => 'INT UNSIGNED NOT NULL DEFAULT 0',
         ];
         foreach ($alloc_columns as $name => $definition) {
             if ($DB->fieldExists($alloc, $name)) {
@@ -431,6 +433,55 @@ function plugin_auchanassettracker_ensure_schema(): void
                 if (!str_contains($msg, '1060') && !str_contains($msg, 'Duplicate column')) {
                     throw $e;
                 }
+            }
+        }
+
+        // Unique PV document numbers (NULL allowed for pending / pre-PV rows).
+        try {
+            $has_uniq = false;
+            if (method_exists($DB, 'listIndexes')) {
+                foreach ($DB->listIndexes($alloc) as $idx) {
+                    $key = (string) ($idx['Key_name'] ?? $idx['key_name'] ?? '');
+                    if ($key === 'document_number') {
+                        $has_uniq = true;
+                        break;
+                    }
+                }
+            }
+            if (!$has_uniq && $DB->fieldExists($alloc, 'document_number')) {
+                $DB->doQuery(
+                    "ALTER TABLE `$alloc` ADD UNIQUE KEY `document_number` (`document_number`)"
+                );
+            }
+        } catch (Throwable $e) {
+            $msg = $e->getMessage();
+            if (!str_contains($msg, '1061')
+                && !str_contains($msg, '1062')
+                && !str_contains($msg, 'Duplicate')
+            ) {
+                // Non-fatal: numbering still works via counter table.
+            }
+        }
+    }
+
+    $pvcounters = 'glpi_plugin_auchanassettracker_pvcounters';
+    if (!$DB->tableExists($pvcounters)) {
+        try {
+            $DB->doQuery(
+                "CREATE TABLE `$pvcounters` (
+                    `id` INT UNSIGNED NOT NULL AUTO_INCREMENT,
+                    `year` SMALLINT UNSIGNED NOT NULL DEFAULT 0,
+                    `last_number` INT UNSIGNED NOT NULL DEFAULT 0,
+                    `date_creation` TIMESTAMP NULL DEFAULT NULL,
+                    `date_mod` TIMESTAMP NULL DEFAULT NULL,
+                    PRIMARY KEY (`id`),
+                    UNIQUE KEY `year` (`year`)
+                ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci"
+            );
+        } catch (Throwable $e) {
+            // Race with parallel upgrade — ignore if table appeared.
+            if (!$DB->tableExists($pvcounters)) {
+                throw $e;
             }
         }
     }
