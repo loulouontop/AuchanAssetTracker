@@ -67,8 +67,14 @@ class PluginAuchanassettrackerHandoverpdf
             return $empty + ['error' => 'pdf_failed'];
         }
 
-        $filename = self::buildFilename($payload, $lang);
-        $doc_id = self::storeAndAttach($pdf_bytes, $filename, $payload, $allocation_id);
+        $names = self::buildDocNames($payload, $lang);
+        $doc_id = self::storeAndAttach(
+            $pdf_bytes,
+            $names['filename'],
+            $names['name'],
+            $payload,
+            $allocation_id
+        );
         if ($doc_id <= 0) {
             // Persist number even if attach failed so numbering stays unique.
             self::persistAllocationDocument($allocation_id, $document_number, 0);
@@ -419,25 +425,91 @@ class PluginAuchanassettrackerHandoverpdf
     }
 
     /**
+     * Document naming: PV-YYYY/MM/DD-operation name-equipment name.pdf
+     * Display name keeps date slashes; storage filename uses dashes (GLPI forbids `/` in filenames).
+     *
      * @param array<string, mixed> $payload
+     * @return array{name: string, filename: string}
      */
+    public static function buildDocNames(array $payload, string $lang): array
+    {
+        $dt = (string) ($payload['validation_datetime'] ?? '');
+        $ts = strtotime($dt);
+        if ($ts === false) {
+            $ts = time();
+        }
+        $year  = date('Y', $ts);
+        $month = date('m', $ts);
+        $day   = date('d', $ts);
+
+        $is_ro = str_starts_with(strtolower(
+            PluginAuchanassettrackerQrhelper::normalizeLanguage($lang)
+        ), 'ro');
+        $operation = $is_ro
+            ? 'Proces-verbal predare-primire'
+            : 'Equipment Handover Receipt';
+        $equipment = self::safeDocLabel((string) ($payload['equipment_name'] ?? 'equipment'));
+        if ($equipment === '') {
+            $equipment = 'equipment';
+        }
+
+        // e.g. PV-2026/03/17-Equipment Handover Receipt-Laptop Dell.pdf
+        $name = sprintf(
+            'PV-%s/%s/%s-%s-%s.pdf',
+            $year,
+            $month,
+            $day,
+            $operation,
+            $equipment
+        );
+        // Filesystem / Document::moveDocument safe (no directory separators).
+        $filename = sprintf(
+            'PV-%s-%s-%s-%s-%s.pdf',
+            $year,
+            $month,
+            $day,
+            $operation,
+            $equipment
+        );
+
+        return [
+            'name'     => $name,
+            'filename' => $filename,
+        ];
+    }
+
+    /** @deprecated Use buildDocNames() */
     public static function buildFilename(array $payload, string $lang): string
     {
-        $num = preg_replace('/[^A-Za-z0-9\-]/', '', (string) ($payload['document_number'] ?? 'PV')) ?: 'PV';
-        $eq = self::slugFilename((string) ($payload['equipment_name'] ?? 'equipment'));
-        $sn = self::slugFilename((string) ($payload['serial_number'] ?? ''));
-        if ($sn === '' || $sn === '-') {
-            $sn = 'NA';
+        return self::buildDocNames($payload, $lang)['filename'];
+    }
+
+    /**
+     * Keep readable labels; strip path separators and control chars.
+     */
+    public static function safeDocLabel(string $value): string
+    {
+        $value = trim($value);
+        if ($value === '' || $value === '—') {
+            return '';
         }
-        $is_ro = str_starts_with(strtolower($lang), 'ro');
-        $title = $is_ro ? 'Proces_verbal_predare_primire' : 'Equipment_Handover_Receipt';
-        return $num . '_' . $title . '_' . $eq . '_' . $sn . '.pdf';
+        $value = str_replace(["\0", '/', '\\', ':', '*', '?', '"', '<', '>', '|'], ' ', $value);
+        $value = preg_replace('/\s+/', ' ', $value) ?? $value;
+        $value = trim($value);
+        if (function_exists('mb_substr')) {
+            if (mb_strlen($value) > 80) {
+                $value = rtrim(mb_substr($value, 0, 80));
+            }
+        } elseif (strlen($value) > 80) {
+            $value = rtrim(substr($value, 0, 80));
+        }
+        return $value;
     }
 
     public static function slugFilename(string $value): string
     {
-        $value = trim($value);
-        if ($value === '' || $value === '—') {
+        $value = self::safeDocLabel($value);
+        if ($value === '') {
             return '';
         }
         if (function_exists('iconv')) {
@@ -735,11 +807,17 @@ class PluginAuchanassettrackerHandoverpdf
     }
 
     /**
+     * Store PDF in GLPI_DOC_DIR and create Document + Document_Item links.
+     *
+     * Prefer writing the file ourselves (filepath + sha1sum). GLPI's temp-upload
+     * helper expects `_filename` to *include* the prefix, and rejects `/` in names.
+     *
      * @param array<string, mixed> $payload
      */
     public static function storeAndAttach(
         string $pdf_bytes,
         string $filename,
+        string $display_name,
         array $payload,
         int $allocation_id
     ): int {
@@ -747,15 +825,11 @@ class PluginAuchanassettrackerHandoverpdf
             return 0;
         }
 
-        $tmp_dir = defined('GLPI_TMP_DIR') ? GLPI_TMP_DIR : sys_get_temp_dir();
-        if (!is_dir($tmp_dir) || !is_writable($tmp_dir)) {
-            $tmp_dir = sys_get_temp_dir();
-        }
-
-        $prefix = uniqid('aatpv_', true) . '_';
-        $tmp_path = rtrim($tmp_dir, '/') . '/' . $prefix . $filename;
-        if (file_put_contents($tmp_path, $pdf_bytes) === false) {
-            return 0;
+        // GLPI forbids directory separators in Document filenames.
+        $filename = str_replace(['/', '\\'], '-', $filename);
+        $filename = ltrim($filename, '.-');
+        if ($filename === '' || !str_ends_with(strtolower($filename), '.pdf')) {
+            $filename = 'handover-report.pdf';
         }
 
         $entities_id = (int) ($payload['ids']['entities_id'] ?? 0);
@@ -763,41 +837,58 @@ class PluginAuchanassettrackerHandoverpdf
             $entities_id = (int) Session::getActiveEntity();
         }
 
-        $display = (string) ($payload['document_number'] ?? 'PV') . ' — '
-            . (string) ($payload['equipment_name'] ?? 'Equipment');
-
-        $doc = new Document();
-        $input = [
-            'name'         => $display,
-            'filename'     => $filename,
-            'entities_id'  => $entities_id,
-            'is_recursive' => 1,
-            'mime'         => 'application/pdf',
-            'comment'      => sprintf(
-                'Solaris handover report %s (allocation #%d)',
-                (string) ($payload['document_number'] ?? ''),
-                $allocation_id
-            ),
-            '_filename'          => [$filename],
-            '_prefix_filename'   => [$prefix],
-            '_tag_filename'      => [uniqid('', true)],
-            '_only_if_upload_succeed' => 1,
-        ];
-
-        $doc_id = (int) $doc->add($input);
-
-        // Fallback: if Document::add did not consume the temp upload (older APIs),
-        // try creating via moveUnderDocumentRoot style fields.
-        if ($doc_id <= 0 && method_exists($doc, 'moveDocumentFromDraft')) {
-            // no-op; keep cleanup below
+        if ($display_name === '') {
+            $display_name = $filename;
         }
 
-        if ($doc_id <= 0) {
-            // Last resort: insert document row and copy into GLPI_DOC_DIR manually.
-            $doc_id = self::storeDocumentManually($pdf_bytes, $filename, $display, $entities_id, $payload, $allocation_id);
-        }
+        // 1) Preferred: place file under GLPI_DOC_DIR and register filepath.
+        $doc_id = self::storeDocumentManually(
+            $pdf_bytes,
+            $filename,
+            $display_name,
+            $entities_id,
+            $payload,
+            $allocation_id
+        );
 
-        @unlink($tmp_path);
+        // 2) Fallback: GLPI temp upload (prefix MUST be part of _filename).
+        if ($doc_id <= 0 && defined('GLPI_TMP_DIR') && is_dir(GLPI_TMP_DIR) && is_writable(GLPI_TMP_DIR)) {
+            $prefix = uniqid('aatpv_', true);
+            $tmp_name = $prefix . $filename;
+            $tmp_path = rtrim(GLPI_TMP_DIR, '/') . '/' . $tmp_name;
+            if (file_put_contents($tmp_path, $pdf_bytes) !== false) {
+                $doc = new Document();
+                $doc_id = (int) $doc->add([
+                    'name'         => $display_name,
+                    'entities_id'  => $entities_id,
+                    'is_recursive' => 1,
+                    'mime'         => 'application/pdf',
+                    'comment'      => sprintf(
+                        'Solaris handover report %s (allocation #%d)',
+                        (string) ($payload['document_number'] ?? ''),
+                        $allocation_id
+                    ),
+                    // GLPI looks up GLPI_TMP_DIR/$_filename then strips $_prefix_filename.
+                    '_filename'               => [$tmp_name],
+                    '_prefix_filename'        => [$prefix],
+                    '_tag_filename'           => [uniqid('', true)],
+                    '_only_if_upload_succeed' => 1,
+                ]);
+                @unlink($tmp_path);
+
+                // Guard: never keep a Document row without a stored file.
+                if ($doc_id > 0) {
+                    $check = new Document();
+                    if (!$check->getFromDB($doc_id)
+                        || trim((string) ($check->fields['filepath'] ?? '')) === ''
+                        || !is_file(GLPI_DOC_DIR . '/' . $check->fields['filepath'])
+                    ) {
+                        $check->delete(['id' => $doc_id], true);
+                        $doc_id = 0;
+                    }
+                }
+            }
+        }
 
         if ($doc_id <= 0) {
             return 0;
@@ -904,6 +995,9 @@ class PluginAuchanassettrackerHandoverpdf
         if (!defined('GLPI_DOC_DIR') || !class_exists('Document')) {
             return 0;
         }
+        if (!is_dir(GLPI_DOC_DIR) || !is_writable(GLPI_DOC_DIR)) {
+            return 0;
+        }
 
         $sha = sha1($pdf_bytes);
         $subdir = substr($sha, 0, 2);
@@ -913,17 +1007,26 @@ class PluginAuchanassettrackerHandoverpdf
         }
         $stored = $subdir . '/' . $sha;
         $full = rtrim(GLPI_DOC_DIR, '/') . '/' . $stored;
-        if (!is_file($full) && file_put_contents($full, $pdf_bytes) === false) {
+        if (!is_file($full)) {
+            if (file_put_contents($full, $pdf_bytes) === false) {
+                return 0;
+            }
+            @chmod($full, 0640);
+        }
+
+        if (!is_file($full)) {
             return 0;
         }
 
         $doc = new Document();
+        // Do NOT pass `_filename` here — that triggers moveDocument() first.
         $id = (int) $doc->add([
             'name'         => $display,
             'filename'     => $filename,
             'filepath'     => $stored,
             'mime'         => 'application/pdf',
             'sha1sum'      => $sha,
+            'filesize'     => strlen($pdf_bytes),
             'entities_id'  => $entities_id,
             'is_recursive' => 1,
             'comment'      => sprintf(
@@ -932,6 +1035,21 @@ class PluginAuchanassettrackerHandoverpdf
                 $allocation_id
             ),
         ]);
+
+        if ($id <= 0) {
+            return 0;
+        }
+
+        // Ensure the row points at a real file (avoid empty-filepath orphans).
+        $check = new Document();
+        if (!$check->getFromDB($id)
+            || trim((string) ($check->fields['filepath'] ?? '')) === ''
+            || !is_file(GLPI_DOC_DIR . '/' . $check->fields['filepath'])
+        ) {
+            $check->delete(['id' => $id], true);
+            return 0;
+        }
+
         return $id;
     }
 

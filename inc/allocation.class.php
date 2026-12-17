@@ -553,7 +553,10 @@ JS);
                 . (!empty($pv['document_number']) ? (' pv=' . $pv['document_number']) : '')
         );
 
-        if (!empty($pv['ok']) && !empty($pv['document_number'])) {
+        if (!empty($pv['ok'])
+            && !empty($pv['document_number'])
+            && (int) ($pv['documents_id'] ?? 0) > 0
+        ) {
             Session::addMessageAfterRedirect(
                 sprintf(
                     __('Handover report %s generated.', 'auchanassettracker'),
@@ -561,6 +564,15 @@ JS);
                 ),
                 true,
                 INFO
+            );
+        } elseif (!empty($pv['document_number']) && empty($pv['ok'])) {
+            Session::addMessageAfterRedirect(
+                sprintf(
+                    __('Handover report %s could not be attached. Contact an administrator.', 'auchanassettracker'),
+                    $pv['document_number']
+                ),
+                false,
+                ERROR
             );
         }
 

@@ -117,6 +117,7 @@ return [
     'Download report' => 'Descarcă proces-verbal',
     'Equipment Handover and Receipt Report' => 'Proces-verbal de predare-primire a echipamentului',
     'Handover report %s generated.' => 'Proces-verbalul %s a fost generat.',
+    'Handover report %s could not be attached. Contact an administrator.' => 'Proces-verbalul %s nu a putut fi atașat. Contactați un administrator.',
     'Validated on' => 'Validat la',
     'Each received equipment must be placed in a container.' => 'Fiecare echipament primit trebuie plasat într-un container.',
     'End user' => 'Utilizator final',
