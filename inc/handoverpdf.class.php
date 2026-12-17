@@ -255,9 +255,6 @@ class PluginAuchanassettrackerHandoverpdf
         }
         $model = trim((string) ($eq->fields['model'] ?? ''));
         $mfr_model = trim($mfr . ($mfr !== '' && $model !== '' ? ' / ' : '') . $model);
-        if ($mfr_model === '') {
-            $mfr_model = '—';
-        }
 
         $eq_name = trim((string) ($eq->fields['name'] ?? ''));
         if ($eq_name === '') {
@@ -265,9 +262,6 @@ class PluginAuchanassettrackerHandoverpdf
         }
 
         $serial = trim((string) ($eq->fields['serial'] ?? ''));
-        if ($serial === '') {
-            $serial = '—';
-        }
 
         $base = rtrim(PluginAuchanassettrackerQrhelper::getGlpiBaseUrl(), '/');
         $eq_url = self::absoluteUrl(
@@ -295,7 +289,7 @@ class PluginAuchanassettrackerHandoverpdf
             }
         }
 
-        $location_name = '—';
+        $location_name = '';
         if ($locations_id > 0) {
             $location_name = trim(strip_tags(
                 (string) Dropdown::getDropdownName('glpi_locations', $locations_id)
@@ -347,7 +341,7 @@ class PluginAuchanassettrackerHandoverpdf
         global $DB;
 
         if ($users_id <= 0) {
-            return '—';
+            return '';
         }
 
         // Prefer default group, then any group.
@@ -399,14 +393,14 @@ class PluginAuchanassettrackerHandoverpdf
             }
         }
 
-        return '—';
+        return '';
     }
 
     public static function formatDateTime(string $dt): string
     {
         $dt = trim($dt);
         if ($dt === '' || str_starts_with($dt, '0000-00-00')) {
-            return '—';
+            return '';
         }
         $ts = strtotime($dt);
         if ($ts === false) {
@@ -425,56 +419,22 @@ class PluginAuchanassettrackerHandoverpdf
     }
 
     /**
-     * Document naming: PV-YYYY/MM/DD-operation name-equipment name.pdf
-     * Display name keeps date slashes; storage filename uses dashes (GLPI forbids `/` in filenames).
+     * Document name = Document No. = PV-YYYY-NNNN.pdf
      *
      * @param array<string, mixed> $payload
      * @return array{name: string, filename: string}
      */
-    public static function buildDocNames(array $payload, string $lang): array
+    public static function buildDocNames(array $payload, string $lang = ''): array
     {
-        $dt = (string) ($payload['validation_datetime'] ?? '');
-        $ts = strtotime($dt);
-        if ($ts === false) {
-            $ts = time();
+        $num = trim((string) ($payload['document_number'] ?? ''));
+        if ($num === '' || !preg_match('/^PV-\d{4}-\d+$/', $num)) {
+            $num = 'PV-0000-0000';
         }
-        $year  = date('Y', $ts);
-        $month = date('m', $ts);
-        $day   = date('d', $ts);
-
-        $is_ro = str_starts_with(strtolower(
-            PluginAuchanassettrackerQrhelper::normalizeLanguage($lang)
-        ), 'ro');
-        $operation = $is_ro
-            ? 'Proces-verbal predare-primire'
-            : 'Equipment Handover Receipt';
-        $equipment = self::safeDocLabel((string) ($payload['equipment_name'] ?? 'equipment'));
-        if ($equipment === '') {
-            $equipment = 'equipment';
-        }
-
-        // e.g. PV-2026/03/17-Equipment Handover Receipt-Laptop Dell.pdf
-        $name = sprintf(
-            'PV-%s/%s/%s-%s-%s.pdf',
-            $year,
-            $month,
-            $day,
-            $operation,
-            $equipment
-        );
-        // Filesystem / Document::moveDocument safe (no directory separators).
-        $filename = sprintf(
-            'PV-%s-%s-%s-%s-%s.pdf',
-            $year,
-            $month,
-            $day,
-            $operation,
-            $equipment
-        );
+        $name = $num . '.pdf';
 
         return [
             'name'     => $name,
-            'filename' => $filename,
+            'filename' => $name,
         ];
     }
 
@@ -548,49 +508,71 @@ class PluginAuchanassettrackerHandoverpdf
         $L = $is_ro ? self::labelsRo() : self::labelsEn();
 
         $pdf = new tFPDF('P', 'mm', 'A4');
-        $pdf->SetAutoPageBreak(true, 22);
-        $pdf->SetMargins(18, 16, 18);
+        // Keep footer on the same page (avoid orphan "Automatically generated…" page).
+        $pdf->SetAutoPageBreak(false);
+        $pdf->SetMargins(18, 12, 18);
         $pdf->AddPage();
         $pdf->AddFont('DejaVu', '', 'DejaVuSans.ttf', true);
         $pdf->AddFont('DejaVu', 'B', 'DejaVuSans-Bold.ttf', true);
 
-        // Auchan | RETAIL header (full-bleed red bar, brand right-aligned).
         $page_w = $pdf->GetPageWidth();
-        $header_h = 14;
-        $header_img = dirname(__DIR__) . '/public/img/auchan-retail-header.png';
-        if (is_readable($header_img)) {
-            $pdf->Image($header_img, 0, 0, $page_w, $header_h);
+
+        // Service-card style header: full-bleed Auchan | RETAIL bar (correct aspect).
+        $header_img_jpg = dirname(__DIR__) . '/public/img/auchan-retail-header.jpg';
+        $header_img_png = dirname(__DIR__) . '/public/img/auchan-retail-header.png';
+        $header_h = 28; // matches ServiceCard (~79pt)
+        if (is_readable($header_img_jpg)) {
+            $pdf->Image($header_img_jpg, 0, 0, $page_w, $header_h);
+        } elseif (is_readable($header_img_png)) {
+            $pdf->Image($header_img_png, 0, 0, $page_w, $header_h);
         } else {
             $pdf->SetFillColor(227, 6, 19);
             $pdf->Rect(0, 0, $page_w, $header_h, 'F');
             $pdf->SetTextColor(255, 255, 255);
-            $pdf->SetFont('DejaVu', 'B', 12);
+            $pdf->SetFont('DejaVu', 'B', 14);
             $brand = 'Auchan | RETAIL';
             $bw = $pdf->GetStringWidth($brand);
-            $pdf->SetXY($page_w - 18 - $bw, 3.8);
+            $pdf->SetXY($page_w - 18 - $bw, ($header_h / 2) - 3);
             $pdf->Cell($bw, 6, $brand, 0, 0, 'L');
         }
 
-        $pdf->SetY($header_h + 12);
-        $pdf->SetTextColor(20, 42, 90);
-        $pdf->SetFont('DejaVu', 'B', 15);
+        // Timestamp under header (ServiceCard style), right-aligned.
+        $stamp = (string) ($payload['validation_datetime'] ?? '');
+        if ($stamp === '') {
+            $stamp = date('d-m-Y H:i');
+        } else {
+            $ts = strtotime($stamp);
+            $stamp = $ts !== false ? date('d-m-Y H:i', $ts) : $stamp;
+        }
+        $pdf->SetY($header_h + 3);
+        $pdf->SetFont('DejaVu', '', 9);
+        $pdf->SetTextColor(120, 125, 135);
+        $pdf->Cell(0, 5, $stamp, 0, 1, 'R');
+
+        $pdf->Ln(4);
+        $pdf->SetTextColor(30, 30, 30);
+        $pdf->SetFont('DejaVu', 'B', 18);
         foreach ($L['title_lines'] as $line) {
-            $pdf->Cell(0, 8, $line, 0, 1, 'C');
+            $pdf->Cell(0, 9, $line, 0, 1, 'C');
         }
 
-        $pdf->Ln(2);
-        $pdf->SetDrawColor(200, 205, 215);
-        $pdf->SetLineWidth(0.3);
+        $pdf->Ln(3);
+        $pdf->SetDrawColor(180, 185, 190);
+        $pdf->SetLineWidth(0.25);
         $y = $pdf->GetY();
         $pdf->Line(18, $y, $page_w - 18, $y);
-        $pdf->Ln(6);
+        $pdf->Ln(7);
 
+        // Document No.: blank when missing (never "_" / "—").
+        $doc_no = trim((string) ($payload['document_number'] ?? ''));
         $pdf->SetTextColor(30, 30, 30);
         $pdf->SetFont('DejaVu', '', 11);
         $pdf->Write(6, $L['doc_no'] . ' ');
-        $pdf->SetFont('DejaVu', 'B', 11);
-        $pdf->SetTextColor(20, 42, 90);
-        $pdf->Write(6, (string) $payload['document_number']);
+        if ($doc_no !== '' && $doc_no !== '_' && $doc_no !== '—') {
+            $pdf->SetFont('DejaVu', 'B', 11);
+            $pdf->SetTextColor(20, 42, 90);
+            $pdf->Write(6, $doc_no);
+        }
         $pdf->Ln(10);
 
         $pdf->SetTextColor(30, 30, 30);
@@ -605,6 +587,7 @@ class PluginAuchanassettrackerHandoverpdf
 
         $pdf->SetTextColor(30, 30, 30);
         $pdf->SetFont('DejaVu', '', 11);
+        $serial = self::blankIfPlaceholder((string) ($payload['serial_number'] ?? ''));
         self::writeBulletLinked(
             $pdf,
             $L['equipment'],
@@ -614,13 +597,13 @@ class PluginAuchanassettrackerHandoverpdf
         self::writeBullet(
             $pdf,
             $L['manufacturer_model'],
-            (string) $payload['manufacturer_model']
+            self::blankIfPlaceholder((string) ($payload['manufacturer_model'] ?? ''))
         );
         self::writeBulletLinked(
             $pdf,
             $L['serial'],
-            (string) $payload['serial_number'],
-            (string) ($payload['links']['serial_number'] ?? '')
+            $serial,
+            $serial !== '' ? (string) ($payload['links']['serial_number'] ?? '') : ''
         );
 
         $pdf->Ln(8);
@@ -630,7 +613,7 @@ class PluginAuchanassettrackerHandoverpdf
         ], [
             'assigned_by' => (string) ($payload['links']['assigned_by'] ?? ''),
         ]);
-        $pdf->Ln(4);
+        $pdf->Ln(5);
         self::writeSentenceWithLinks($pdf, $payload, $L['validation'], [
             'received_by'         => (string) ($payload['validated_by'] ?? $payload['received_by']),
             'validation_datetime' => (string) $payload['validation_datetime'],
@@ -639,21 +622,31 @@ class PluginAuchanassettrackerHandoverpdf
                 ?: ($payload['links']['received_by'] ?? '')),
         ]);
 
-        $pdf->Ln(10);
+        $pdf->Ln(12);
         $pdf->SetTextColor(120, 125, 135);
         $pdf->SetFont('DejaVu', '', 9);
         $pdf->MultiCell(0, 4.5, $L['disclaimer'], 0, 'L');
 
-        // Footer
-        $pdf->SetY(-18);
-        $pdf->SetDrawColor(200, 205, 215);
+        // Footer on the SAME page (do not force SetY(-n) — that created a blank page 2).
+        $pdf->Ln(8);
+        $pdf->SetDrawColor(180, 185, 190);
         $pdf->Line(18, $pdf->GetY(), $page_w - 18, $pdf->GetY());
-        $pdf->Ln(3);
+        $pdf->Ln(4);
         $pdf->SetFont('DejaVu', '', 8);
         $pdf->SetTextColor(140, 145, 155);
-        $pdf->Cell(0, 4, $L['footer'], 0, 0, 'C');
+        $pdf->Cell(0, 4, $L['footer'], 0, 1, 'C');
 
         return $pdf->Output('S');
+    }
+
+    /** Empty / placeholder values render as blank (never "_" or "—"). */
+    public static function blankIfPlaceholder(string $value): string
+    {
+        $value = trim($value);
+        if ($value === '' || $value === '_' || $value === '—' || $value === '-' || $value === '–') {
+            return '';
+        }
+        return $value;
     }
 
     /**
@@ -737,6 +730,10 @@ class PluginAuchanassettrackerHandoverpdf
 
     private static function writeLinked(tFPDF $pdf, string $text, string $url): void
     {
+        $text = self::blankIfPlaceholder($text);
+        if ($text === '') {
+            return;
+        }
         if ($url !== '') {
             $pdf->SetTextColor(0, 90, 170);
             $pdf->SetFont('DejaVu', 'B', 11);
@@ -752,19 +749,25 @@ class PluginAuchanassettrackerHandoverpdf
 
     private static function writeBullet(tFPDF $pdf, string $label, string $value): void
     {
+        $value = self::blankIfPlaceholder($value);
         $pdf->SetX(22);
         $pdf->Write(6, '•   ' . $label . ': ');
-        $pdf->SetFont('DejaVu', 'B', 11);
-        $pdf->Write(6, $value);
-        $pdf->SetFont('DejaVu', '', 11);
+        if ($value !== '') {
+            $pdf->SetFont('DejaVu', 'B', 11);
+            $pdf->Write(6, $value);
+            $pdf->SetFont('DejaVu', '', 11);
+        }
         $pdf->Ln(7);
     }
 
     private static function writeBulletLinked(tFPDF $pdf, string $label, string $value, string $url): void
     {
+        $value = self::blankIfPlaceholder($value);
         $pdf->SetX(22);
         $pdf->Write(6, '•   ' . $label . ': ');
-        self::writeLinked($pdf, $value, $url);
+        if ($value !== '') {
+            self::writeLinked($pdf, $value, $url);
+        }
         $pdf->Ln(7);
     }
 
@@ -1093,8 +1096,8 @@ class PluginAuchanassettrackerHandoverpdf
     public static function documentNumberLink(array $row): string
     {
         $num = trim((string) ($row['document_number'] ?? ''));
-        if ($num === '') {
-            return '—';
+        if ($num === '' || $num === '_' || $num === '—') {
+            return '';
         }
         $doc_id = (int) ($row['documents_id'] ?? 0);
         $safe = Html::entities_deep($num);
