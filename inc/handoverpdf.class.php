@@ -543,7 +543,7 @@ class PluginAuchanassettrackerHandoverpdf
         // Start lower under the header so the body sits nearer the page center.
         $pdf->SetY($header_h + 48);
 
-        $pdf->SetTextColor(20, 42, 90);
+        $pdf->SetTextColor(30, 30, 30);
         $pdf->SetFont($font, 'B', 18);
         foreach ($L['title_lines'] as $line) {
             $pdf->Cell(0, 11, $line, 0, 1, 'C');
@@ -563,7 +563,7 @@ class PluginAuchanassettrackerHandoverpdf
         $pdf->Write(8, $L['doc_no'] . ' ');
         if ($doc_no !== '' && $doc_no !== '_' && $doc_no !== '—') {
             $pdf->SetFont($font, 'B', 12);
-            $pdf->SetTextColor(20, 42, 90);
+            $pdf->SetTextColor(30, 30, 30);
             $pdf->Write(8, $doc_no);
         }
         $pdf->Ln(16);
@@ -573,7 +573,7 @@ class PluginAuchanassettrackerHandoverpdf
         self::writeIntro($pdf, $payload, $L, $font);
         $pdf->Ln(16);
 
-        $pdf->SetTextColor(20, 42, 90);
+        $pdf->SetTextColor(30, 30, 30);
         $pdf->SetFont($font, 'B', 13);
         $pdf->Cell(0, 8, $L['equipment_heading'], 0, 1, 'L');
         $pdf->Ln(6);
@@ -601,14 +601,9 @@ class PluginAuchanassettrackerHandoverpdf
             'validation_datetime' => (string) $payload['validation_datetime'],
         ], $font);
 
-        // Keep disclaimer just above the footer so the lower page is filled.
+        // Moderate gap, then disclaimer; footer stays near the bottom.
         $footer_y = $page_h - 22;
-        $disclaimer_y = $footer_y - 28;
-        if ($pdf->GetY() < $disclaimer_y) {
-            $pdf->SetY($disclaimer_y);
-        } else {
-            $pdf->Ln(14);
-        }
+        $pdf->Ln(20);
         $pdf->SetTextColor(120, 125, 135);
         $pdf->SetFont($font, '', 10);
         $pdf->MultiCell(0, 5.5, $L['disclaimer'], 0, 'L');
