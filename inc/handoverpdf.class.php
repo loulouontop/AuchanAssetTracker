@@ -540,8 +540,8 @@ class PluginAuchanassettrackerHandoverpdf
             $pdf->Cell($bw, 6, $brand, 0, 0, 'L');
         }
 
-        // Start lower under the header so the body sits nearer the page center.
-        $pdf->SetY($header_h + 48);
+        // Start under the header (slightly lowered for balance).
+        $pdf->SetY($header_h + 32);
 
         $pdf->SetTextColor(30, 30, 30);
         $pdf->SetFont($font, 'B', 18);
@@ -573,7 +573,7 @@ class PluginAuchanassettrackerHandoverpdf
         self::writeIntro($pdf, $payload, $L, $font);
         $pdf->Ln(16);
 
-        $pdf->SetTextColor(30, 30, 30);
+        $pdf->SetTextColor(20, 42, 90);
         $pdf->SetFont($font, 'B', 13);
         $pdf->Cell(0, 8, $L['equipment_heading'], 0, 1, 'L');
         $pdf->Ln(6);
