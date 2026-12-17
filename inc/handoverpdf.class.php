@@ -540,43 +540,43 @@ class PluginAuchanassettrackerHandoverpdf
             $pdf->Cell($bw, 6, $brand, 0, 0, 'L');
         }
 
-        // Push body toward vertical center so the page feels fuller.
-        $pdf->SetY($header_h + 28);
+        // Start lower under the header so the body sits nearer the page center.
+        $pdf->SetY($header_h + 36);
 
         $pdf->SetTextColor(20, 42, 90);
         $pdf->SetFont($font, 'B', 18);
         foreach ($L['title_lines'] as $line) {
-            $pdf->Cell(0, 10, $line, 0, 1, 'C');
+            $pdf->Cell(0, 11, $line, 0, 1, 'C');
         }
 
-        $pdf->Ln(6);
+        $pdf->Ln(10);
         $pdf->SetDrawColor(180, 185, 190);
         $pdf->SetLineWidth(0.25);
         $y = $pdf->GetY();
         $pdf->Line(20, $y, $page_w - 20, $y);
-        $pdf->Ln(10);
+        $pdf->Ln(14);
 
         // Document No.: blank when missing (never "_" / "—").
         $doc_no = trim((string) ($payload['document_number'] ?? ''));
         $pdf->SetTextColor(30, 30, 30);
         $pdf->SetFont($font, '', 12);
-        $pdf->Write(7, $L['doc_no'] . ' ');
+        $pdf->Write(8, $L['doc_no'] . ' ');
         if ($doc_no !== '' && $doc_no !== '_' && $doc_no !== '—') {
             $pdf->SetFont($font, 'B', 12);
             $pdf->SetTextColor(20, 42, 90);
-            $pdf->Write(7, $doc_no);
+            $pdf->Write(8, $doc_no);
         }
-        $pdf->Ln(12);
+        $pdf->Ln(16);
 
         $pdf->SetTextColor(30, 30, 30);
         $pdf->SetFont($font, '', 12);
         self::writeIntro($pdf, $payload, $L, $font);
-        $pdf->Ln(12);
+        $pdf->Ln(16);
 
         $pdf->SetTextColor(20, 42, 90);
         $pdf->SetFont($font, 'B', 13);
         $pdf->Cell(0, 8, $L['equipment_heading'], 0, 1, 'L');
-        $pdf->Ln(4);
+        $pdf->Ln(6);
 
         $pdf->SetTextColor(30, 30, 30);
         $pdf->SetFont($font, '', 12);
@@ -590,21 +590,21 @@ class PluginAuchanassettrackerHandoverpdf
         );
         self::writeBullet($pdf, $L['serial'], $serial, $font);
 
-        $pdf->Ln(12);
+        $pdf->Ln(14);
         self::writeSentencePlain($pdf, $L['assignment'], [
             'assigned_by'     => (string) $payload['assigned_by'],
             'assignment_date' => (string) $payload['assignment_date'],
         ], $font);
-        $pdf->Ln(8);
+        $pdf->Ln(10);
         self::writeSentencePlain($pdf, $L['validation'], [
             'received_by'         => (string) ($payload['validated_by'] ?? $payload['received_by']),
             'validation_datetime' => (string) $payload['validation_datetime'],
         ], $font);
 
-        $pdf->Ln(16);
+        $pdf->Ln(18);
         $pdf->SetTextColor(120, 125, 135);
         $pdf->SetFont($font, '', 10);
-        $pdf->MultiCell(0, 5, $L['disclaimer'], 0, 'L');
+        $pdf->MultiCell(0, 5.5, $L['disclaimer'], 0, 'L');
 
         // Footer near bottom of the same page (AutoPageBreak off → no page 2).
         $footer_y = $page_h - 22;
@@ -724,8 +724,9 @@ class PluginAuchanassettrackerHandoverpdf
         if ($text === '') {
             return;
         }
+        // Bold dark text only (not link blue) — PDF fields are not clickable.
         $pdf->SetFont($font, 'B', 12);
-        $pdf->SetTextColor(20, 42, 90);
+        $pdf->SetTextColor(30, 30, 30);
         $pdf->Write($lh, $text);
         $pdf->SetFont($font, '', 12);
         $pdf->SetTextColor(30, 30, 30);
@@ -740,15 +741,14 @@ class PluginAuchanassettrackerHandoverpdf
         $value = self::blankIfPlaceholder($value);
         $pdf->SetX(24);
         $pdf->SetFont($font, '', 12);
-        $pdf->Write(8, '•   ' . $label . ': ');
+        $pdf->SetTextColor(30, 30, 30);
+        $pdf->Write(9, '•   ' . $label . ': ');
         if ($value !== '') {
             $pdf->SetFont($font, 'B', 12);
-            $pdf->SetTextColor(20, 42, 90);
-            $pdf->Write(8, $value);
+            $pdf->Write(9, $value);
             $pdf->SetFont($font, '', 12);
-            $pdf->SetTextColor(30, 30, 30);
         }
-        $pdf->Ln(9);
+        $pdf->Ln(11);
     }
 
     /**

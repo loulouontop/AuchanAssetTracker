@@ -13,7 +13,7 @@ $desc=array (
 );
 $up=-14;
 $ut=95;
-$ttffile='/agent/repos/Auchan-Asset-Tracker/inc/lib/tfpdf/font/unifont/TimesNewRoman-Bold.ttf';
+$ttffile=__DIR__.'/TimesNewRoman-Bold.ttf';
 $originalsize=370196;
 $fontkey='timesnewromanB';
 ?>
