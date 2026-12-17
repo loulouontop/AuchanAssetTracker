@@ -182,6 +182,68 @@ class PluginAuchanassettrackerConfirm extends CommonDBTM
             }
             echo "<p class='mb-0'>" . implode('<span class="text-muted"> · </span>', $parts) . "</p>";
         }
+
+        // Confirmed handover reports for this user (clickable document numbers).
+        $reports = self::getConfirmedReportsForUser($uid, 10);
+        if ($reports !== []) {
+            echo "<h3 class='fs-5 mt-4'>"
+                . __('Equipment Handover and Receipt Report', 'auchanassettracker')
+                . "</h3>";
+            echo "<ul class='list-unstyled mb-0'>";
+            foreach ($reports as $r) {
+                $label = trim((string) ($r['document_number'] ?? ''));
+                if ($label === '') {
+                    continue;
+                }
+                $eq = trim((string) ($r['equipment_name'] ?? ''));
+                echo "<li class='mb-1'>"
+                    . PluginAuchanassettrackerHandoverpdf::documentNumberLink($r);
+                if ($eq !== '') {
+                    echo " <span class='text-muted'>— "
+                        . Html::entities_deep($eq) . '</span>';
+                }
+                echo '</li>';
+            }
+            echo '</ul>';
+        }
+
         echo "</div>";
+    }
+
+    /**
+     * Recent confirmed allocations with a generated PV for this recipient.
+     *
+     * @return list<array<string, mixed>>
+     */
+    public static function getConfirmedReportsForUser(int $users_id, int $limit = 10): array
+    {
+        global $DB;
+
+        if ($users_id <= 0
+            || !$DB->tableExists(PluginAuchanassettrackerAllocation::getTable())
+            || !$DB->fieldExists(PluginAuchanassettrackerAllocation::getTable(), 'document_number')
+        ) {
+            return [];
+        }
+
+        $rows = [];
+        foreach ($DB->request([
+            'FROM'  => PluginAuchanassettrackerAllocation::getTable(),
+            'WHERE' => [
+                'users_id_recipient' => $users_id,
+                'allocation_status'  => PluginAuchanassettrackerAllocation::STATUS_CONFIRMED,
+                ['NOT' => ['document_number' => null]],
+                ['document_number' => ['<>', '']],
+            ],
+            'ORDER' => 'confirmation_date DESC',
+            'LIMIT' => $limit,
+        ]) as $row) {
+            $eq = new PluginAuchanassettrackerEquipment();
+            if ($eq->getFromDB((int) ($row['plugin_auchanassettracker_equipments_id'] ?? 0))) {
+                $row['equipment_name'] = $eq->fields['name'] ?? '';
+            }
+            $rows[] = $row;
+        }
+        return $rows;
     }
 }

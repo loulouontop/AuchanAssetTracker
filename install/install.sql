@@ -110,12 +110,26 @@ CREATE TABLE IF NOT EXISTS `glpi_plugin_auchanassettracker_allocations` (
     `return_date` TIMESTAMP NULL DEFAULT NULL,
     `notes` TEXT DEFAULT NULL,
     `reject_comment` TEXT DEFAULT NULL,
+    `document_number` VARCHAR(32) DEFAULT NULL,
+    `documents_id` INT UNSIGNED NOT NULL DEFAULT 0,
     `date_creation` TIMESTAMP NULL DEFAULT NULL,
     `date_mod` TIMESTAMP NULL DEFAULT NULL,
     PRIMARY KEY (`id`),
     KEY `equipments_id` (`plugin_auchanassettracker_equipments_id`),
     KEY `users_id_recipient` (`users_id_recipient`),
-    KEY `allocation_status` (`allocation_status`)
+    KEY `allocation_status` (`allocation_status`),
+    UNIQUE KEY `document_number` (`document_number`),
+    KEY `documents_id` (`documents_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS `glpi_plugin_auchanassettracker_pvcounters` (
+    `id` INT UNSIGNED NOT NULL AUTO_INCREMENT,
+    `year` SMALLINT UNSIGNED NOT NULL DEFAULT 0,
+    `last_number` INT UNSIGNED NOT NULL DEFAULT 0,
+    `date_creation` TIMESTAMP NULL DEFAULT NULL,
+    `date_mod` TIMESTAMP NULL DEFAULT NULL,
+    PRIMARY KEY (`id`),
+    UNIQUE KEY `year` (`year`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS `glpi_plugin_auchanassettracker_transfers` (
