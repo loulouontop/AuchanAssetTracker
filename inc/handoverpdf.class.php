@@ -549,12 +549,12 @@ class PluginAuchanassettrackerHandoverpdf
             $pdf->Cell(0, 11, $line, 0, 1, 'C');
         }
 
-        $pdf->Ln(10);
+        $pdf->Ln(6);
         $pdf->SetDrawColor(180, 185, 190);
         $pdf->SetLineWidth(0.25);
         $y = $pdf->GetY();
         $pdf->Line(20, $y, $page_w - 20, $y);
-        $pdf->Ln(14);
+        $pdf->Ln(8);
 
         // Document No.: blank when missing (never "_" / "—").
         $doc_no = trim((string) ($payload['document_number'] ?? ''));
@@ -566,12 +566,12 @@ class PluginAuchanassettrackerHandoverpdf
             $pdf->SetTextColor(30, 30, 30);
             $pdf->Write(8, $doc_no);
         }
-        $pdf->Ln(16);
+        $pdf->Ln(10);
 
         $pdf->SetTextColor(30, 30, 30);
         $pdf->SetFont($font, '', 12);
         self::writeIntro($pdf, $payload, $L, $font);
-        $pdf->Ln(16);
+        $pdf->Ln(10);
 
         $pdf->SetTextColor(20, 42, 90);
         $pdf->SetFont($font, 'B', 13);
